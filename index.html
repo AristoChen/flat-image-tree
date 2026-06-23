@@ -328,6 +328,7 @@ the ‘/images’ node should have the following layout:</p>
     o hash-1 {...}
     o hash-2 {...}
     o dm-verity {...}
+    o cipher {...}
     ...
 </pre></div>
 </div>
@@ -549,7 +550,7 @@ the FIT.</p>
 <p>The target node must not itself have an <code class="docutils literal notranslate"><span class="pre">image-data</span></code> property;
 chains of references are not permitted.</p>
 <p>No other properties are inherited from the source node; all metadata
-must be set explicitly. See <a class="reference internal" href="#id5">Shared image data</a> for details and an
+must be set explicitly. See <a class="reference internal" href="#id8">Shared image data</a> for details and an
 example.</p>
 </dd>
 <dt>data-size</dt><dd><p>Size of the data in bytes. This is mandatory if <span class="target" id="index-19"></span>external data is
@@ -562,6 +563,13 @@ immediately after the last byte of the device tree binary, aligned to a
 <dt>data-position</dt><dd><p>Machine address at which the data is to be found. This is a fixed address
 not relative to the loading of the FIT. This is mandatory if
 <span class="target" id="index-21"></span>external data is used with a fixed address.</p>
+</dd>
+<dt>data-size-unciphered</dt><dd><p>Size in bytes of the image’s unencrypted (plaintext) data. This is
+mandatory when the image node has a <code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-node (see
+<a class="reference internal" href="#id5">Cipher nodes</a>): in that case <code class="docutils literal notranslate"><span class="pre">data</span></code> holds padded ciphertext that is
+larger than the plaintext, and the consumer uses this value to recover
+the original data after decryption. Unlike the <code class="docutils literal notranslate"><span class="pre">data</span></code> properties above,
+this property is covered by the configuration signature.</p>
 </dd>
 <dt>os</dt><dd><p><span class="target" id="index-22"></span>OS name, mandatory for types “kernel”. Valid OS names are:</p>
 <table class="docutils align-default">
@@ -811,6 +819,9 @@ Merkle-tree metadata so that the bootloader can construct kernel
 command-line parameters for integrity-verified boot.
 See <a class="reference internal" href="#id3">dm-verity nodes</a>.</p>
 </dd>
+<dt>cipher</dt><dd><p>Describes how this image’s data is encrypted, so that a consumer holding
+the right key can decrypt it. See <a class="reference internal" href="#id5">Cipher nodes</a>.</p>
+</dd>
 </dl>
 </section>
 </section>
@@ -1059,8 +1070,99 @@ kernel command line (see <a class="reference internal" href="#document-chapter6-
 expected to reside inside the same sub-image.</p>
 </section>
 </section>
+<section id="cipher-nodes">
+<span id="index-33"></span><span id="id5"></span><h3><span class="section-number">5.7. </span>Cipher nodes<a class="headerlink" href="#cipher-nodes" title="Link to this heading">¶</a></h3>
+<p>An image node may contain a <code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-node describing how the image data
+is encrypted, allowing a consumer that holds the right key to decrypt it.
+Encryption provides <em>confidentiality</em> for the image payload only; it does not
+provide authentication. Integrity and authenticity continue to come from the
+image hash and the configuration signature (see <a class="reference internal" href="#document-chapter7-security#chapter-security"><span class="std std-ref">Security</span></a>).</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>o cipher
+    |- algo = &quot;encryption algorithm name&quot;
+    |- key-name-hint = &quot;key name&quot;
+    |- iv-name-hint = &quot;IV name&quot;
+    |- iv = [initialisation vector bytes]
+</pre></div>
+</div>
+<p>At most one <code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-node is present per image node. When it is present,
+the image node’s <code class="docutils literal notranslate"><span class="pre">data</span></code> (or its external-data equivalent) holds the
+<em>ciphertext</em> instead of the plaintext, and the image node carries a
+<code class="docutils literal notranslate"><span class="pre">data-size-unciphered</span></code> property giving the size of the original plaintext.</p>
+<section id="id6">
+<h4><span class="section-number">5.7.1. </span>Mandatory properties<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h4>
+<dl>
+<dt>algo</dt><dd><p><span class="target" id="index-34"></span>Encryption algorithm name. The
+algorithms currently defined by this specification, with their key
+sizes, are:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Algorithm</p></th>
+<th class="head"><p>Key (bytes)</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>aes128</p></td>
+<td><p>16</p></td>
+<td><p>AES with a 128-bit key</p></td>
+</tr>
+<tr class="row-odd"><td><p>aes192</p></td>
+<td><p>24</p></td>
+<td><p>AES with a 192-bit key</p></td>
+</tr>
+<tr class="row-even"><td><p>aes256</p></td>
+<td><p>32</p></td>
+<td><p>AES with a 256-bit key</p></td>
+</tr>
+</tbody>
+</table>
+<p>This list is not closed: future revisions of this specification may
+define further algorithms, so a consumer must treat an unrecognised
+<code class="docutils literal notranslate"><span class="pre">algo</span></code> as an error (and therefore reject the image) rather than
+assuming the data is unencrypted.</p>
+<p>The AES algorithms above use the Cipher Block Chaining (CBC) mode of
+operation with a 16-byte initialisation vector and PKCS#7 padding.
+Because the padding rounds the ciphertext up to a whole number of
+16-byte blocks, the plaintext size is recorded separately in
+<code class="docutils literal notranslate"><span class="pre">data-size-unciphered</span></code>. A future algorithm may define a different mode
+of operation, IV size or padding scheme.</p>
+</dd>
+<dt>key-name-hint</dt><dd><p>Name of the key used to encrypt the image. This is only a hint that lets
+the FIT producer and consumer locate the key material; it is not the key.
+The key itself is <strong>not</strong> stored in the FIT. A FIT is not a confidential
+container, so the decryption key must be provisioned out-of-band into a
+trusted, secret store held by the consumer (for example a key built into
+the bootloader). How that store is organised, and how the hint is mapped
+to a key, is consumer-defined and outside the scope of this
+specification.</p>
+</dd>
+</dl>
+</section>
+<section id="id7">
+<h4><span class="section-number">5.7.2. </span>Optional properties<a class="headerlink" href="#id7" title="Link to this heading">¶</a></h4>
+<dl class="simple">
+<dt>iv-name-hint</dt><dd><p>Name of the <span class="target" id="index-35"></span>initialisation vector (IV) to use. Like
+<code class="docutils literal notranslate"><span class="pre">key-name-hint</span></code> this is only a hint used to locate the IV in the
+consumer’s trusted store. When <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> is present the <code class="docutils literal notranslate"><span class="pre">iv</span></code>
+property is normally omitted from the FIT, since the consumer obtains the
+IV from its store.</p>
+</dd>
+<dt>iv</dt><dd><p>The raw initialisation vector, as a byte array whose length matches the
+cipher’s block size (16 bytes for AES). The IV is not secret, so it may
+be carried in the FIT. A producer that is not given an <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code>
+generates a fresh, random IV and stores it here.</p>
+</dd>
+</dl>
+<p>At least one of <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> or <code class="docutils literal notranslate"><span class="pre">iv</span></code> must be present, so that the
+consumer can obtain the IV needed to decrypt the data.</p>
+<p>Because the <code class="docutils literal notranslate"><span class="pre">cipher</span></code> node is included in the configuration signature (see
+<a class="reference internal" href="#document-chapter7-security#hash-contents"><span class="std std-ref">Hash contents</span></a>), its <code class="docutils literal notranslate"><span class="pre">algo</span></code>, <code class="docutils literal notranslate"><span class="pre">key-name-hint</span></code>, <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> and
+<code class="docutils literal notranslate"><span class="pre">iv</span></code> values are authenticated, even though the key itself is not part of
+the FIT.</p>
+</section>
+</section>
 <section id="shared-image-data">
-<span id="id5"></span><h3><span class="section-number">5.7. </span>Shared image data<a class="headerlink" href="#shared-image-data" title="Link to this heading">¶</a></h3>
+<span id="id8"></span><h3><span class="section-number">5.8. </span>Shared image data<a class="headerlink" href="#shared-image-data" title="Link to this heading">¶</a></h3>
 <p>When multiple configurations need to load the same binary at different
 addresses, the <code class="docutils literal notranslate"><span class="pre">image-data</span></code> property allows an image node to share another
 node’s binary data rather than duplicating it. The referencing node carries
@@ -1131,13 +1233,83 @@ set explicitly. Only the binary payload is shared.</p>
 <p>FIT consumers (e.g. bootloaders) shall ignore the <code class="docutils literal notranslate"><span class="pre">image-data</span></code>
 property. The <code class="docutils literal notranslate"><span class="pre">data</span></code>, <code class="docutils literal notranslate"><span class="pre">data-offset</span></code> and <code class="docutils literal notranslate"><span class="pre">data-size</span></code> properties are
 authoritative.</p>
+<section id="sharing-encrypted-image-data">
+<h4><span class="section-number">5.8.1. </span>Sharing encrypted image data<a class="headerlink" href="#sharing-encrypted-image-data" title="Link to this heading">¶</a></h4>
+<p>When the source node is encrypted (carries a <code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-node, see
+<a class="reference internal" href="#id5">Cipher nodes</a>), the bytes stored on disk (and therefore the bytes shared
+through <code class="docutils literal notranslate"><span class="pre">image-data</span></code>) are the <em>ciphertext</em>. The sharing node must carry
+its own <code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-node, because no properties are inherited from the
+source. That <code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-node must describe the <em>same</em> ciphertext as the
+source: the same <code class="docutils literal notranslate"><span class="pre">algo</span></code>, the same key (<code class="docutils literal notranslate"><span class="pre">key-name-hint</span></code>) and the same IV
+(the same <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code>, or the same explicit <code class="docutils literal notranslate"><span class="pre">iv</span></code>). The
+<code class="docutils literal notranslate"><span class="pre">data-size-unciphered</span></code> of the two nodes must also be equal, since the
+plaintext is identical.</p>
+<p>This is well-defined because AES-CBC is deterministic: a given plaintext,
+key and IV always produce the same ciphertext. Sharing that ciphertext
+between two nodes that use identical parameters is simply the same encrypted
+payload referenced twice; it is not two encryptions of different data under a
+reused IV, so it does not weaken the cipher.</p>
+<p>If the two nodes’ cipher parameters would produce different ciphertext (for
+example a different <code class="docutils literal notranslate"><span class="pre">algo</span></code>, key or IV, including the independent random IV
+that a producer generates when <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> is absent), then the data
+cannot be shared and the FIT is malformed; the producer must reject it. To
+share encrypted data, both nodes must therefore reference the same IV
+explicitly, normally by using the same <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code>.</p>
+<p>For example, the encrypted form of the sharing example above keeps a matching
+<code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-node on both nodes:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>images {
+    kernel-1 {
+        description = &quot;Linux kernel&quot;;
+        data = /incbin/(&quot;Image&quot;);
+        type = &quot;kernel&quot;;
+        arch = &quot;arm64&quot;;
+        os = &quot;linux&quot;;
+        compression = &quot;none&quot;;
+        load = &lt;0x40200000&gt;;
+        entry = &lt;0x40200000&gt;;
+        cipher {
+            algo = &quot;aes256&quot;;
+            key-name-hint = &quot;kernel-key&quot;;
+            iv-name-hint = &quot;kernel-iv&quot;;
+        };
+        hash-1 {
+            algo = &quot;sha256&quot;;
+        };
+    };
+    kernel-board-b {
+        description = &quot;Linux kernel at alternate address&quot;;
+        image-data = &quot;kernel-1&quot;;
+        type = &quot;kernel&quot;;
+        arch = &quot;arm64&quot;;
+        os = &quot;linux&quot;;
+        compression = &quot;none&quot;;
+        load = &lt;0x80200000&gt;;
+        entry = &lt;0x80200000&gt;;
+        cipher {
+            algo = &quot;aes256&quot;;
+            key-name-hint = &quot;kernel-key&quot;;
+            iv-name-hint = &quot;kernel-iv&quot;;
+        };
+        hash-1 {
+            algo = &quot;sha256&quot;;
+        };
+    };
+};
+</pre></div>
+</div>
+<p>Both <code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-nodes use the same <code class="docutils literal notranslate"><span class="pre">algo</span></code>, <code class="docutils literal notranslate"><span class="pre">key-name-hint</span></code> and
+<code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code>, so the single shared ciphertext decrypts to the same
+plaintext for either node. Relying on the same <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> rather than a
+producer-generated random IV is what makes the shared ciphertext
+well-defined.</p>
+</section>
 </section>
 <section id="configurations-node">
-<h3><span class="section-number">5.8. </span>‘/configurations’ node<a class="headerlink" href="#configurations-node" title="Link to this heading">¶</a></h3>
+<h3><span class="section-number">5.9. </span>‘/configurations’ node<a class="headerlink" href="#configurations-node" title="Link to this heading">¶</a></h3>
 <p>The ‘configurations’ node creates convenient, labeled
-<span class="target" id="index-33"></span>boot configurations,
-which combine together <span class="target" id="index-34"></span>kernel images with their
-<span class="target" id="index-35"></span>ramdisks and fdt blobs.</p>
+<span class="target" id="index-36"></span>boot configurations,
+which combine together <span class="target" id="index-37"></span>kernel images with their
+<span class="target" id="index-38"></span>ramdisks and fdt blobs.</p>
 <p>The ‘configurations’ node has the following structure:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>o configurations
     |- default = &quot;default configuration sub-node unit name&quot;
@@ -1147,22 +1319,22 @@ which combine together <span class="target" id="index-34"></span>kernel images w
     ...
 </pre></div>
 </div>
-<section id="id6">
-<h4><span class="section-number">5.8.1. </span>Optional property<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h4>
+<section id="id9">
+<h4><span class="section-number">5.9.1. </span>Optional property<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h4>
 <dl class="simple">
 <dt>default</dt><dd><p>Selects one of the configuration sub-nodes as a default configuration.</p>
 </dd>
 </dl>
 </section>
-<section id="id7">
-<h4><span class="section-number">5.8.2. </span>Mandatory nodes<a class="headerlink" href="#id7" title="Link to this heading">¶</a></h4>
+<section id="id10">
+<h4><span class="section-number">5.9.2. </span>Mandatory nodes<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h4>
 <dl class="simple">
 <dt>configuration-sub-node-unit-name</dt><dd><p>At least one configuration sub-node is required.</p>
 </dd>
 </dl>
 </section>
-<section id="id8">
-<h4><span class="section-number">5.8.3. </span>Optional nodes<a class="headerlink" href="#id8" title="Link to this heading">¶</a></h4>
+<section id="id11">
+<h4><span class="section-number">5.9.3. </span>Optional nodes<a class="headerlink" href="#id11" title="Link to this heading">¶</a></h4>
 <dl class="simple">
 <dt>signature-1</dt><dd><p>Each signature sub-node represents a separate signature
 calculated for the configuration according to specified algorithm.</p>
@@ -1171,7 +1343,7 @@ calculated for the configuration according to specified algorithm.</p>
 </section>
 </section>
 <section id="configuration-nodes">
-<h3><span class="section-number">5.9. </span>Configuration nodes<a class="headerlink" href="#configuration-nodes" title="Link to this heading">¶</a></h3>
+<h3><span class="section-number">5.10. </span>Configuration nodes<a class="headerlink" href="#configuration-nodes" title="Link to this heading">¶</a></h3>
 <p>Each configuration has the following structure:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>o config-1
     |- description = &quot;configuration description&quot;;
@@ -1185,25 +1357,25 @@ calculated for the configuration according to specified algorithm.</p>
     o signature-1 {...}
 </pre></div>
 </div>
-<section id="id9">
-<h4><span class="section-number">5.9.1. </span>Mandatory properties<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h4>
+<section id="id12">
+<h4><span class="section-number">5.10.1. </span>Mandatory properties<a class="headerlink" href="#id12" title="Link to this heading">¶</a></h4>
 <dl class="simple">
 <dt>description</dt><dd><p>Textual configuration description.</p>
 </dd>
 </dl>
 </section>
-<section id="id10">
-<h4><span class="section-number">5.9.2. </span>Conditionally mandatory property<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h4>
+<section id="id13">
+<h4><span class="section-number">5.10.2. </span>Conditionally mandatory property<a class="headerlink" href="#id13" title="Link to this heading">¶</a></h4>
 <dl class="simple">
-<dt>kernel or firmware</dt><dd><p>Unit name of the corresponding <span class="target" id="index-36"></span>kernel or <span class="target" id="index-37"></span>firmware
+<dt>kernel or firmware</dt><dd><p>Unit name of the corresponding <span class="target" id="index-39"></span>kernel or <span class="target" id="index-40"></span>firmware
 (u-boot, op-tee, etc) image. If both “kernel” and “firmware” are specified,
 control is passed to the firmware image. For <a class="reference internal" href="#load-only">load_only</a> images, these two
 properties are optional.</p>
 </dd>
 </dl>
 </section>
-<section id="id11">
-<h4><span class="section-number">5.9.3. </span>Optional properties<a class="headerlink" href="#id11" title="Link to this heading">¶</a></h4>
+<section id="id14">
+<h4><span class="section-number">5.10.3. </span>Optional properties<a class="headerlink" href="#id14" title="Link to this heading">¶</a></h4>
 <dl>
 <dt>cmdline</dt><dd><p>Command line passed to the next boot stage, e.g. the operating system
 kernel. The value is an UTF-8 encoded string.</p>
@@ -1218,13 +1390,13 @@ blob with all subsequent overlays applied.</p>
 </dd>
 <dt>loadables</dt><dd><p>Unit name containing a list of additional binaries to be
 loaded at their given locations. “loadables” is a comma-separated list
-of strings. <span class="target" id="index-38"></span>U-Boot will load each binary at its given load address
+of strings. <span class="target" id="index-41"></span>U-Boot will load each binary at its given load address
 (see <a class="reference internal" href="#prop-load"><span class="std std-ref">load</span></a>) and may optionally invoke additional post-processing
 steps on this binary based on its component image node type.</p>
 </dd>
 <dt>ramdisk</dt><dd><p>Unit name of the corresponding ramdisk to be loaded at the given location.</p>
 </dd>
-<dt>script</dt><dd><p>The image to use when loading a <span class="target" id="index-39"></span>U-Boot script (for use with the
+<dt>script</dt><dd><p>The image to use when loading a <span class="target" id="index-42"></span>U-Boot script (for use with the
 source command).</p>
 </dd>
 <dt>compatible</dt><dd><p>The root compatible string of the bootloader device tree that
@@ -1233,7 +1405,7 @@ provided, the compatible string will be
 extracted from the fdt blob instead. This is only possible if the fdt is
 not compressed, so images with compressed fdts that want to use compatible
 string matching must always provide this property.</p>
-<p>Note that U-Boot requires the <span class="target" id="index-40"></span>CONFIG_FIT_BEST_MATCH option to be
+<p>Note that U-Boot requires the <span class="target" id="index-43"></span>CONFIG_FIT_BEST_MATCH option to be
 enabled for this matching to work.</p>
 </dd>
 </dl>
@@ -1252,7 +1424,7 @@ not</em> be specified in a configuration node.</p>
 </section>
 </section>
 <section id="configuration-signature-nodes">
-<h3><span class="section-number">5.10. </span>Configuration-signature nodes<a class="headerlink" href="#configuration-signature-nodes" title="Link to this heading">¶</a></h3>
+<h3><span class="section-number">5.11. </span>Configuration-signature nodes<a class="headerlink" href="#configuration-signature-nodes" title="Link to this heading">¶</a></h3>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>o signature-1
     |- algo = &quot;algorithm name&quot;
     |- key-name-hint = &quot;key name&quot;
@@ -1261,8 +1433,8 @@ not</em> be specified in a configuration node.</p>
     |- hashed-strings = &lt;0 len&gt;
 </pre></div>
 </div>
-<section id="id12">
-<h4><span class="section-number">5.10.1. </span>Mandatory properties<a class="headerlink" href="#id12" title="Link to this heading">¶</a></h4>
+<section id="id15">
+<h4><span class="section-number">5.11.1. </span>Mandatory properties<a class="headerlink" href="#id15" title="Link to this heading">¶</a></h4>
 <dl class="simple">
 <dt>algo</dt><dd><p>See <a class="reference internal" href="#fit-algorithm">FIT Algorithm</a>.</p>
 </dd>
@@ -1734,8 +1906,30 @@ images carry valid signatures.</p>
 set of images together. A loader that verifies the configuration signature
 knows that this exact combination of images was approved by the signer.</p>
 </section>
+<section id="encryption">
+<h4><span class="section-number">7.2.4. </span>Encryption<a class="headerlink" href="#encryption" title="Link to this heading">¶</a></h4>
+<p>Hashing and signing protect <em>integrity</em> and <em>authenticity</em>: they let a
+consumer detect tampering and confirm that a configuration was approved by a
+trusted signer. They do not provide <em>confidentiality</em>: by default the image
+data in a FIT is readable by anyone who has the FIT.</p>
+<p>Where an image payload must be kept secret, the image node may carry a
+<code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-node so that its data is stored encrypted. The cipher node
+records the algorithm and the hints needed to locate the key and
+initialisation vector, but never the key itself: a FIT is not a confidential
+container, so the key must be provisioned out-of-band into a trusted store
+held by the consumer. See <a class="reference internal" href="#document-chapter5-source-file-format#cipher-nodes"><span class="std std-ref">Cipher nodes</span></a> for the node format.</p>
+<p>Encryption is complementary to, and independent of, the integrity scheme:</p>
+<ul class="simple">
+<li><p>The <code class="docutils literal notranslate"><span class="pre">cipher</span></code> node is part of the signed node list (see
+<a class="reference internal" href="#hash-contents"><span class="std std-ref">Hash contents</span></a>), so the algorithm and key/IV hints are authenticated.</p></li>
+<li><p>The image is encrypted before it is hashed, so the image hash covers the
+ciphertext exactly as it would cover the plaintext of an unencrypted image.
+A consumer therefore verifies the hash against the stored (encrypted) data
+and only then decrypts it.</p></li>
+</ul>
+</section>
 <section id="verification-procedure">
-<h4><span class="section-number">7.2.4. </span>Verification procedure<a class="headerlink" href="#verification-procedure" title="Link to this heading">¶</a></h4>
+<h4><span class="section-number">7.2.5. </span>Verification procedure<a class="headerlink" href="#verification-procedure" title="Link to this heading">¶</a></h4>
 <p>The bootloader verifies a configuration as follows:</p>
 <ol class="arabic">
 <li><p>Locate the configuration’s signature node and verify the signature against
@@ -1781,7 +1975,7 @@ contains:</p>
 (e.g. <code class="docutils literal notranslate"><span class="pre">/images/kernel</span></code>, <code class="docutils literal notranslate"><span class="pre">/images/fdt-1</span></code>),</p></li>
 <li><p>the hash sub-nodes of those image nodes
 (e.g. <code class="docutils literal notranslate"><span class="pre">/images/kernel/hash-1</span></code>, <code class="docutils literal notranslate"><span class="pre">/images/fdt-1/hash-1</span></code>),</p></li>
-<li><p>any cipher sub-nodes of those image nodes (e.g. <code class="docutils literal notranslate"><span class="pre">/images/kernel/cipher-1</span></code>), and</p></li>
+<li><p>the cipher sub-node of any encrypted image node (e.g. <code class="docutils literal notranslate"><span class="pre">/images/kernel/cipher</span></code>), and</p></li>
 <li><p>the <code class="docutils literal notranslate"><span class="pre">dm-verity</span></code> sub-node of any <code class="docutils literal notranslate"><span class="pre">filesystem</span></code>-type image node that carries one
 (e.g. <code class="docutils literal notranslate"><span class="pre">/images/rootfs-1/dm-verity</span></code>).</p></li>
 </ul>
