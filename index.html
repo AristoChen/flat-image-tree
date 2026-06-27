@@ -1084,16 +1084,19 @@ image hash and the configuration signature (see <a class="reference internal" hr
     |- iv = [initialisation vector bytes]
 </pre></div>
 </div>
-<p>At most one <code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-node is present per image node. When it is present,
-the image node’s <code class="docutils literal notranslate"><span class="pre">data</span></code> (or its external-data equivalent) holds the
-<em>ciphertext</em> instead of the plaintext, and the image node carries a
-<code class="docutils literal notranslate"><span class="pre">data-size-unciphered</span></code> property giving the size of the original plaintext.</p>
+<p>When the <code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-node is present, the image node’s <code class="docutils literal notranslate"><span class="pre">data</span></code> (or its
+external-data equivalent) holds the <em>ciphertext</em> instead of the plaintext, and
+the image node carries a <code class="docutils literal notranslate"><span class="pre">data-size-unciphered</span></code> property giving the size of
+the original plaintext.</p>
 <section id="id6">
 <h4><span class="section-number">5.7.1. </span>Mandatory properties<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h4>
 <dl>
 <dt>algo</dt><dd><p><span class="target" id="index-34"></span>Encryption algorithm name. The
-algorithms currently defined by this specification, with their key
-sizes, are:</p>
+<code class="docutils literal notranslate"><span class="pre">algo</span></code> value is the sole identifier of the encryption scheme: it fully
+determines the cipher, key length, mode of operation, IV size and
+padding. There is no separate property for the mode or any other
+parameter. The algorithms currently defined by this specification, with
+their key sizes, are:</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Algorithm</p></th>
@@ -1104,15 +1107,15 @@ sizes, are:</p>
 <tbody>
 <tr class="row-even"><td><p>aes128</p></td>
 <td><p>16</p></td>
-<td><p>AES with a 128-bit key</p></td>
+<td><p>AES-128 in CBC mode</p></td>
 </tr>
 <tr class="row-odd"><td><p>aes192</p></td>
 <td><p>24</p></td>
-<td><p>AES with a 192-bit key</p></td>
+<td><p>AES-192 in CBC mode</p></td>
 </tr>
 <tr class="row-even"><td><p>aes256</p></td>
 <td><p>32</p></td>
-<td><p>AES with a 256-bit key</p></td>
+<td><p>AES-256 in CBC mode</p></td>
 </tr>
 </tbody>
 </table>
@@ -1120,12 +1123,13 @@ sizes, are:</p>
 define further algorithms, so a consumer must treat an unrecognised
 <code class="docutils literal notranslate"><span class="pre">algo</span></code> as an error (and therefore reject the image) rather than
 assuming the data is unencrypted.</p>
-<p>The AES algorithms above use the Cipher Block Chaining (CBC) mode of
+<p>The three algorithms above use the Cipher Block Chaining (CBC) mode of
 operation with a 16-byte initialisation vector and PKCS#7 padding.
 Because the padding rounds the ciphertext up to a whole number of
 16-byte blocks, the plaintext size is recorded separately in
-<code class="docutils literal notranslate"><span class="pre">data-size-unciphered</span></code>. A future algorithm may define a different mode
-of operation, IV size or padding scheme.</p>
+<code class="docutils literal notranslate"><span class="pre">data-size-unciphered</span></code>. A scheme that needs a different mode, IV size
+or padding (for example an AEAD mode such as AES-GCM) is added as a new
+<code class="docutils literal notranslate"><span class="pre">algo</span></code> value rather than by introducing further properties.</p>
 </dd>
 <dt>key-name-hint</dt><dd><p>Name of the key used to encrypt the image. This is only a hint that lets
 the FIT producer and consumer locate the key material; it is not the key.
