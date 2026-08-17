@@ -1153,12 +1153,15 @@ IV from its store.</p>
 </dd>
 <dt>iv</dt><dd><p>The raw initialisation vector, as a byte array whose length matches the
 cipher’s block size (16 bytes for AES). The IV is not secret, so it may
-be carried in the FIT. A producer that is not given an <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code>
-generates a fresh, random IV and stores it here.</p>
+be carried in the FIT. A producer given this property and no
+<code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> encrypts with exactly this IV. A producer given
+neither property generates a fresh, random IV and stores it here.</p>
 </dd>
 </dl>
-<p>At least one of <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> or <code class="docutils literal notranslate"><span class="pre">iv</span></code> must be present, so that the
-consumer can obtain the IV needed to decrypt the data.</p>
+<p>In a resolved FIT at least one of <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> or <code class="docutils literal notranslate"><span class="pre">iv</span></code> must be
+present, so that the consumer can obtain the IV needed to decrypt the
+data. An authored FIT may omit both, in which case the producer
+generates a random IV and records it in <code class="docutils literal notranslate"><span class="pre">iv</span></code>.</p>
 <p>Because the <code class="docutils literal notranslate"><span class="pre">cipher</span></code> node is included in the configuration signature (see
 <a class="reference internal" href="#document-chapter7-security#hash-contents"><span class="std std-ref">Hash contents</span></a>), its <code class="docutils literal notranslate"><span class="pre">algo</span></code>, <code class="docutils literal notranslate"><span class="pre">key-name-hint</span></code>, <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> and
 <code class="docutils literal notranslate"><span class="pre">iv</span></code> values are authenticated, even though the key itself is not part of
@@ -1255,10 +1258,11 @@ payload referenced twice; it is not two encryptions of different data under a
 reused IV, so it does not weaken the cipher.</p>
 <p>If the two nodes’ cipher parameters would produce different ciphertext (for
 example a different <code class="docutils literal notranslate"><span class="pre">algo</span></code>, key or IV, including the independent random IV
-that a producer generates when <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> is absent), then the data
-cannot be shared and the FIT is malformed; the producer must reject it. To
-share encrypted data, both nodes must therefore reference the same IV
-explicitly, normally by using the same <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code>.</p>
+that a producer generates when a node provides neither <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> nor
+<code class="docutils literal notranslate"><span class="pre">iv</span></code>), then the data cannot be shared and the FIT is malformed; the
+producer must reject it. To share encrypted data, both nodes must therefore
+reference the same IV explicitly, through the same <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> or the
+same <code class="docutils literal notranslate"><span class="pre">iv</span></code>.</p>
 <p>For example, the encrypted form of the sharing example above keeps a matching
 <code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-node on both nodes:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>images {
@@ -1303,9 +1307,10 @@ explicitly, normally by using the same <code class="docutils literal notranslate
 </div>
 <p>Both <code class="docutils literal notranslate"><span class="pre">cipher</span></code> sub-nodes use the same <code class="docutils literal notranslate"><span class="pre">algo</span></code>, <code class="docutils literal notranslate"><span class="pre">key-name-hint</span></code> and
 <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code>, so the single shared ciphertext decrypts to the same
-plaintext for either node. Relying on the same <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> rather than a
-producer-generated random IV is what makes the shared ciphertext
-well-defined.</p>
+plaintext for either node. Sharing one IV explicitly, whether through the
+same <code class="docutils literal notranslate"><span class="pre">iv-name-hint</span></code> as here or through the same <code class="docutils literal notranslate"><span class="pre">iv</span></code> value, rather than
+relying on a producer-generated random IV, is what makes the shared
+ciphertext well-defined.</p>
 </section>
 </section>
 <section id="configurations-node">
